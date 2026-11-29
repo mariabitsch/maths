@@ -1,0 +1,17 @@
+name = "maths"
+defaultTargets = ["Maths"]
+
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+relaxedAutoImplicit = false
+
+# Pinned to the same Mathlib that google-deepmind/formal-conjectures uses at
+# commit 9097e2f90e66, so statements and proofs here type-check there too.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4.git"
+rev = "v4.33.1"
+
+[[lean_lib]]
+name = "Maths"
