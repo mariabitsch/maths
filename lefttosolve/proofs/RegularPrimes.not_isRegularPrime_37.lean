@@ -15,18 +15,22 @@ We show that `37` divides the class number of `K`.
   `(α)` and `(κ)` coprime ideals whose product is a 37-th power, so `(α) = J ^ 37` for an ideal `J`.
 * If the class number were prime to `37`, then `J = (β)` would be principal and `α = u * β ^ 37`
   for a unit `u`.
-* By Kronecker's theorem `u / conj u` is a root of unity, so `u = ± ζ ^ m * conj u`.  Hence, with
+* `K` is a CM field, so `u / conj u` is a root of unity and `u = ± ζ ^ m * conj u`.  Hence, with
   `s : ζ ↦ ζ ^ 2` and `c : ζ ↦ ζ⁻¹`, the unit cancels from
-  `s α * (c α) ^ 2` versus `s (c α) * α ^ 2`: their quotient is a `37`-th power in `K`.
-* Reducing modulo the prime `(223, ζ - 2)` (note `223 ∣ 2 ^ 37 - 1`) and raising to the power
+  `s α * (c α) ^ 2` versus `s (c α) * α ^ 2`: their quotient is `± 1` times a `37`-th power.
+* Mapping to `ZMod 223` by `ζ ↦ 2` (note `223 ∣ 2 ^ 37 - 1`) and raising to the power
   `(223 - 1) / 37 = 6` gives an equality in `ZMod 223` which is false by direct computation.
 
-What changed from the previous record: the large certificate numbers are no longer written out.
-`κ` is computed as the product of the other 35 conjugates of `α` in `ℤ[x] / (x ^ 37 - 1)`, `y` as
-`(1 - κ x) κ / 149 ^ 37`, and the quotients by the cyclotomic polynomial as `drop 37` of
-`(x - 1) * P`. The kernel evaluates these and checks the identities exactly as before. The ideal
-step uses Mathlib's `exists_eq_pow_of_mul_eq_pow_of_coprime` and
-`Ideal.IsPrincipal.of_isPrincipal_pow_of_coprime` instead of a hand-made ideal power bound.
+What changed from the previous record (20,932 characters):
+* The large certificate numbers are no longer written out. `κ` is computed as the product of the
+  other 35 conjugates of `α` in `ℤ[x] / (x ^ 37 - 1)`, `y` as `(1 - κ x) κ / 149 ^ 37`, and the
+  quotients by the cyclotomic polynomial as `drop 37` of `(x - 1) * P`. The kernel evaluates
+  these and checks the identities exactly as before.
+* The ideal step uses Mathlib's `exists_eq_pow_of_mul_eq_pow_of_coprime` and
+  `Ideal.IsPrincipal.of_isPrincipal_pow_of_coprime`.
+* Complex conjugation and the unit lemma come from Mathlib's CM-field API
+  (`IsCMField.unitsMulComplexConjInv`) instead of Kronecker's theorem by hand.
+* The values in `ZMod 223` are computed directly by the kernel, with no detour through `ℤ`.
 -/
 
 namespace OMA.Irr37
@@ -37,11 +41,6 @@ open NumberField
 def ev {A : Type*} [CommRing A] (z : A) : List ℤ → A
   | [] => 0
   | a :: L => (a : A) + z * ev z L
-
-/-- Horner evaluation over `ℤ`, for kernel computation. -/
-def evZ (r : ℤ) : List ℤ → ℤ
-  | [] => 0
-  | a :: L => a + r * evZ r L
 
 def padd : List ℤ → List ℤ → List ℤ
   | [], M => M
@@ -83,11 +82,6 @@ lemma map_ev {A B : Type*} [CommRing A] [CommRing B] (f : A →+* B) (z : A) :
   | [] => by simp [ev]
   | a :: L => by simp [ev, map_ev f z L]
 
-lemma ev_cast {A : Type*} [CommRing A] (r : ℤ) :
-    ∀ L : List ℤ, ev (r : A) L = ((evZ r L : ℤ) : A)
-  | [] => by simp [ev, evZ]
-  | a :: L => by simp [ev, evZ, ev_cast r L]
-
 def phi : List ℤ :=
   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
    1, 1, 1, 1, 1]
@@ -126,20 +120,12 @@ lemma cert1 : pmul al k1 = padd [149 ^ 37] (q (pmul al k1)) := by decide +kernel
 lemma cert2 : padd (pmul k1 xl) (pmul al yl) = padd [1] (q (padd (pmul k1 xl) (pmul al yl))) := by
   decide +kernel
 
-lemma cert3 : evZ 2 phi = 223 * 616318177 := by decide +kernel
-
-def NA : ℤ := evZ (2 ^ 2) al * evZ (2 ^ 36) al ^ 2
-
-def NB : ℤ := evZ ((2 ^ 2) ^ 36) al * evZ 2 al ^ 2
-
-lemma cert4 : NA % 223 ≠ 0 ∧ NB % 223 ≠ 0 ∧ (NA ^ 6 - NB ^ 6) % 223 ≠ 0 := by decide +kernel
-
 /- ### Ideals -/
 
 /-- If the class number is prime to `n` and `(a) (k) = (l) ^ n` with `(a), (k)` coprime, then `a` is a
 unit times an `n`-th power. -/
-lemma key_ideal {R : Type*} [CommRing R] [IsDedekindDomain R] [Fintype (ClassGroup R)] (n : ℕ)
-    (h : Nat.Coprime n (Fintype.card (ClassGroup R))) (l a k x y : R)
+lemma key_ideal {R : Type*} [CommRing R] [IsDedekindDomain R] [Fintype (ClassGroup R)] {n : ℕ}
+    (h : Nat.Coprime n (Fintype.card (ClassGroup R))) {l a k x y : R}
     (h1 : a * k = l ^ n) (h2 : k * x + a * y = 1) :
     ∃ (b : R) (u : Rˣ), a = u * b ^ n := by
   obtain ⟨I, hI⟩ := exists_eq_pow_of_mul_eq_pow_of_coprime
@@ -173,191 +159,87 @@ lemma exists_hom (hζ : IsPrimitiveRoot ζ 37) {S : Type*} [CommRing S] (y : S)
   rw [hζ.integralPowerBasis_gen] at h
   exact h
 
-/-- An endomorphism of `ℤ[ζ]` sending `ζ` to `ζ⁻¹` is complex conjugation in every embedding. -/
-lemma conj_compat (hζ : IsPrimitiveRoot ζ 37) (c : 𝓞 K →+* 𝓞 K)
-    (hc : c hζ.toInteger = hζ.toInteger ^ 36) (τ : K →+* ℂ) (v : 𝓞 K) :
-    τ (algebraMap (𝓞 K) K (c v)) = (starRingEnd ℂ) (τ (algebraMap (𝓞 K) K v)) := by
-  have hz : τ ζ ^ 37 = 1 := by rw [← map_pow, hζ.pow_eq_one, map_one]
-  have hn : ‖τ ζ‖ = 1 := Complex.norm_eq_one_of_pow_eq_one hz (by norm_num)
-  have hne : τ ζ ≠ 0 := by
-    intro h
-    rw [h, norm_zero] at hn
-    exact zero_ne_one hn
-  have h1 : τ ζ * (starRingEnd ℂ) (τ ζ) = 1 := by
-    rw [Complex.mul_conj, Complex.normSq_eq_norm_sq, hn]
-    simp
-  have hgen : τ ζ ^ 36 = (starRingEnd ℂ) (τ ζ) := by
-    apply mul_left_cancel₀ hne
-    rw [h1, ← pow_succ', hz]
-  have key : ((τ.comp (algebraMap (𝓞 K) K)).comp c).toIntAlgHom =
-      ((starRingEnd ℂ).comp (τ.comp (algebraMap (𝓞 K) K))).toIntAlgHom := by
-    apply hζ.integralPowerBasis.algHom_ext
-    rw [hζ.integralPowerBasis_gen]
-    change τ (algebraMap (𝓞 K) K (c hζ.toInteger)) =
-      (starRingEnd ℂ) (τ (algebraMap (𝓞 K) K hζ.toInteger))
-    rw [hc, map_pow, map_pow]
-    exact hgen
-  exact DFunLike.congr_fun key v
-
-/-- Kummer's lemma on units, in the weak form needed here. -/
-lemma unit_lemma (hζ : IsPrimitiveRoot ζ 37) (c : 𝓞 K →+* 𝓞 K)
-    (hc : c hζ.toInteger = hζ.toInteger ^ 36) (u : (𝓞 K)ˣ) :
-    ∃ (e : 𝓞 K) (m : ℕ), (e = 1 ∨ e = -1) ∧ (u : 𝓞 K) = e * hζ.toInteger ^ m * c u := by
-  have hcu : c (u : 𝓞 K) * c ((u⁻¹ : (𝓞 K)ˣ) : 𝓞 K) = 1 := by
-    rw [← map_mul, Units.mul_inv, map_one]
-  obtain ⟨w, hw⟩ : ∃ w : 𝓞 K, w = u * c ((u⁻¹ : (𝓞 K)ˣ) : 𝓞 K) := ⟨_, rfl⟩
-  have hu : (u : 𝓞 K) = w * c u := by
-    rw [hw, mul_assoc, mul_comm (c _) (c _), hcu, mul_one]
-  have hnorm : ∀ τ : K →+* ℂ, ‖τ (algebraMap (𝓞 K) K w)‖ = 1 := by
-    intro τ
-    rw [hw, map_mul, map_mul, norm_mul, conj_compat hζ c hc τ, RCLike.norm_conj, ← norm_mul,
-      ← map_mul, ← map_mul, Units.mul_inv, map_one, map_one, norm_one]
-  obtain ⟨n, hn, hpow⟩ := NumberField.Embeddings.pow_eq_one_of_norm_eq_one K ℂ
-    (RingOfIntegers.isIntegral_coe w) hnorm
-  have hfin : IsOfFinOrder (algebraMap (𝓞 K) K w) := isOfFinOrder_iff_pow_eq_one.mpr ⟨n, hn, hpow⟩
-  obtain ⟨r, -, hr⟩ := hζ.exists_pow_or_neg_mul_pow_of_isOfFinOrder (by decide) hfin
-  rcases hr with hr | hr
-  · refine ⟨1, r, Or.inl rfl, ?_⟩
-    have hwr : w = hζ.toInteger ^ r := RingOfIntegers.coe_injective (by rw [hr, map_pow]; rfl)
-    rw [one_mul, ← hwr]
-    exact hu
-  · refine ⟨-1, r, Or.inr rfl, ?_⟩
-    have hwr : w = -hζ.toInteger ^ r :=
-      RingOfIntegers.coe_injective (by rw [hr, map_neg, map_pow]; rfl)
-    rw [neg_one_mul, ← hwr]
-    exact hu
+/-- Complex conjugation on `ℤ[ζ]`, and Kummer's lemma on units in the weak form needed here. -/
+lemma conj_exists (hζ : IsPrimitiveRoot ζ 37) : ∃ c : 𝓞 K →+* 𝓞 K, c hζ.toInteger = hζ.toInteger ^ 36 ∧
+    ∀ u : (𝓞 K)ˣ, ∃ (e : 𝓞 K) (m : ℕ), (e = 1 ∨ e = -1) ∧ (u : 𝓞 K) = e * hζ.toInteger ^ m * c u := by
+  have := IsCyclotomicExtension.Rat.isCMField (S := {37}) K ⟨37, rfl, by norm_num⟩
+  have hz : algebraMap (𝓞 K) K hζ.toInteger = ζ := rfl
+  refine ⟨IsCMField.ringOfIntegersComplexConj K, ?_, fun u => ?_⟩
+  · let τ : K →+* ℂ := Classical.choice inferInstance
+    have h := (hζ.map_of_injective τ.injective).pow_eq_one
+    apply RingOfIntegers.coe_injective
+    apply τ.injective
+    simp only [RingHom.coe_coe, IsCMField.coe_ringOfIntegersComplexConj,
+      IsCMField.complexEmbedding_complexConj, map_pow, hz]
+    rw [← Complex.inv_eq_conj (Complex.norm_eq_one_of_pow_eq_one h (by norm_num))]
+    exact inv_eq_of_mul_eq_one_right (by rw [← pow_succ', h])
+  · set w := IsCMField.unitsMulComplexConjInv K u
+    have hw : (u : 𝓞 K) = ((w : (𝓞 K)ˣ) : 𝓞 K) * IsCMField.ringOfIntegersComplexConj K u := by
+      rw [IsCMField.unitsMulComplexConjInv_apply]
+      exact congrArg Units.val (inv_mul_cancel_right u _).symm
+    obtain ⟨r, -, hr | hr⟩ := hζ.exists_pow_or_neg_mul_pow_of_isOfFinOrder (by decide)
+      (((algebraMap (𝓞 K) K : 𝓞 K →* K).comp (Units.coeHom _)).isOfFinOrder w.2)
+    · exact ⟨1, r, .inl rfl, hw.trans (congrArg (· * _) (RingOfIntegers.coe_injective (by simpa [hz] using hr)))⟩
+    · exact ⟨-1, r, .inr rfl, hw.trans (congrArg (· * _) (RingOfIntegers.coe_injective (by simpa [hz] using hr)))⟩
 
 end Cyc
 
 /- ### The final computation in `ZMod 223` -/
 
-lemma final_step [Fact (Nat.Prime 223)] (U2 U4 b1 b2 b3 b4 t e A B : ZMod 223)
-    (he : e = 1 ∨ e = -1)
-    (hA : A = (e * t ^ 2 * U4) * b3 ^ 37 * (U2 * b2 ^ 37) ^ 2)
-    (hB : B = U4 * b4 ^ 37 * (e * t * U2 * b1 ^ 37) ^ 2) (hA0 : A ≠ 0) (hB0 : B ≠ 0) :
-    A ^ 6 = B ^ 6 := by
-  have he2 : e ^ 2 = 1 := by rcases he with rfl | rfl <;> norm_num
-  have hX0 : b4 * b1 ^ 2 ≠ 0 := by
-    intro h
-    apply hB0
-    rw [hB]
-    linear_combination (U4 * b4 ^ 36 * e ^ 2 * t ^ 2 * U2 ^ 2 * (b1 ^ 2) ^ 36) * h
-  have hY0 : b3 * b2 ^ 2 ≠ 0 := by
-    intro h
-    apply hA0
-    rw [hA]
-    linear_combination (e * t ^ 2 * U4 * b3 ^ 36 * U2 ^ 2 * (b2 ^ 2) ^ 36) * h
-  have hX : (b4 * b1 ^ 2) ^ 222 = 1 := ZMod.pow_card_sub_one_eq_one hX0
-  have hY : (b3 * b2 ^ 2) ^ 222 = 1 := ZMod.pow_card_sub_one_eq_one hY0
-  have hA6 : A ^ 6 = (e ^ 2) ^ 3 * (t ^ 2 * U4 * U2 ^ 2) ^ 6 * (b3 * b2 ^ 2) ^ 222 := by
-    rw [hA]
-    ring
-  have hB6 : B ^ 6 = (e ^ 2) ^ 6 * (t ^ 2 * U4 * U2 ^ 2) ^ 6 * (b4 * b1 ^ 2) ^ 222 := by
-    rw [hB]
-    ring
-  rw [hA6, hB6, he2, hX, hY, one_pow, one_pow]
+/-- With `E = ± 1`, the `37`-th powers die after raising to the power `6 = 222 / 37`. -/
+lemma final_step (E W X Y P Q : ZMod 223) (hE : E ^ 2 = 1) (hP : P = E * W * X ^ 37)
+    (hQ : Q = E ^ 2 * W * Y ^ 37) (h : P ≠ 0 ∧ Q ≠ 0 ∧ P ^ 6 ≠ Q ^ 6) : False := by
+  have : Fact (Nat.Prime 223) := ⟨by norm_num⟩
+  obtain ⟨h1, h2, h3⟩ := h
+  have hX := ZMod.pow_card_sub_one_eq_one (a := X) (by rintro rfl; simp [hP] at h1)
+  have hY := ZMod.pow_card_sub_one_eq_one (a := Y) (by rintro rfl; simp [hQ] at h2)
+  norm_num at hX hY
+  exact h3 (by
+    rw [hP, hQ]
+    linear_combination E ^ 6 * W ^ 6 * hX - E ^ 12 * W ^ 6 * hY - W ^ 6 * E ^ 6 * (E ^ 4 + E ^ 2 + 1) * hE)
 
 theorem main {K : Type*} [Field K] [NumberField K] [IsCyclotomicExtension {37} ℚ K]
     [Fintype (ClassGroup (𝓞 K))] : ¬ Nat.Coprime 37 (Fintype.card (ClassGroup (𝓞 K))) := by
   intro hcop
-  have : Fact (Nat.Prime 223) := ⟨by norm_num⟩
   have hζK := IsCyclotomicExtension.zeta_spec 37 ℚ K
   obtain ⟨ζ, hζdef⟩ : ∃ ζ : 𝓞 K, ζ = hζK.toInteger := ⟨_, rfl⟩
   have hζR : IsPrimitiveRoot ζ 37 := hζdef ▸ hζK.toInteger_isPrimitiveRoot
-  have hsum : ∀ j : ℕ, Nat.Coprime j 37 → ∑ i ∈ Finset.range 37, (ζ ^ j) ^ i = 0 :=
-    fun j hj => (hζR.pow_of_coprime j hj).geom_sum_eq_zero (by norm_num)
   have hphi : ev ζ phi = 0 := by
     rw [ev_phi]
     exact hζR.geom_sum_eq_zero (by norm_num)
-  -- the three ring homomorphisms
-  obtain ⟨s, hs⟩ := exists_hom hζK (ζ ^ 2) (hsum 2 (by decide))
-  obtain ⟨c, hc⟩ := exists_hom hζK (ζ ^ 36) (hsum 36 (by decide))
-  obtain ⟨r, hr⟩ : ∃ r : ℤ, r = 2 := ⟨2, rfl⟩
-  obtain ⟨φ, hφ⟩ := exists_hom hζK ((r : ℤ) : ZMod 223) (by
-    rw [← ev_phi, ev_cast, hr, cert3, ZMod.intCast_zmod_eq_zero_iff_dvd]
-    exact ⟨616318177, by norm_num⟩)
-  rw [← hζdef] at hs hc hφ
+  -- the ring homomorphisms
+  obtain ⟨s, hs⟩ := exists_hom hζK (ζ ^ 2) ((hζR.pow_of_coprime 2 (by decide)).geom_sum_eq_zero (by norm_num))
+  obtain ⟨c, hc, hU⟩ := conj_exists hζK
+  obtain ⟨φ, hφ⟩ := exists_hom hζK (2 : ZMod 223) (by rw [← ev_phi]; decide +kernel)
+  rw [← hζdef] at hs hc hU hφ
   -- the ideal certificate
-  have h1 : ev ζ al * ev ζ k1 = (149 : 𝓞 K) ^ 37 := by
-    have h := congrArg (ev ζ) cert1
-    rw [ev_pmul, ev_padd, q, ev_pmul, hphi] at h
-    rw [h]
-    simp only [ev, mul_zero, add_zero, zero_mul, Int.cast_pow, Int.cast_ofNat]
-  have h2 : ev ζ k1 * ev ζ xl + ev ζ al * ev ζ yl = 1 := by
-    have h := congrArg (ev ζ) cert2
-    rw [ev_padd, ev_pmul, ev_pmul, ev_padd, q, ev_pmul, hphi] at h
-    rw [h]
-    simp only [ev, mul_zero, add_zero, zero_mul, Int.cast_one]
-  obtain ⟨b, u, hab⟩ := key_ideal 37 hcop (149 : 𝓞 K) (ev ζ al) (ev ζ k1) (ev ζ xl) (ev ζ yl)
-    h1 h2
-  obtain ⟨e, m, he, hu⟩ := unit_lemma hζK c (by rw [← hζdef]; exact hc) u
-  rw [← hζdef] at hu
-  -- values of the four conjugates of `α` in `ZMod 223`
-  have hval : ∀ (ψ : 𝓞 K →+* ZMod 223) (q : ℤ), ψ ζ = (q : ZMod 223) →
-      ψ (ev ζ al) = ((evZ q al : ℤ) : ZMod 223) := by
-    intro ψ q hq
-    rw [map_ev, hq, ev_cast]
-  have v1 : φ (ev ζ al) = ((evZ r al : ℤ) : ZMod 223) := hval φ r hφ
-  have v2 : φ (c (ev ζ al)) = ((evZ (r ^ 36) al : ℤ) : ZMod 223) :=
-    hval (φ.comp c) (r ^ 36) (by simp [hc, hφ])
-  have v3 : φ (s (ev ζ al)) = ((evZ (r ^ 2) al : ℤ) : ZMod 223) :=
-    hval (φ.comp s) (r ^ 2) (by simp [hs, hφ])
-  have v4 : φ (s (c (ev ζ al))) = ((evZ ((r ^ 2) ^ 36) al : ℤ) : ZMod 223) :=
-    hval ((φ.comp s).comp c) ((r ^ 2) ^ 36) (by simp [hs, hc, hφ])
+  have h1 := congrArg (ev ζ) cert1
+  have h2 := congrArg (ev ζ) cert2
+  simp only [ev_pmul, ev_padd, q, hphi, ev, zero_mul, mul_zero, add_zero, Int.cast_pow,
+    Int.cast_ofNat, Int.cast_one] at h1 h2
+  obtain ⟨b, u, hab⟩ := key_ideal hcop h1 h2
+  obtain ⟨e, m, he, hu⟩ := hU u
   -- the unit relation in `ZMod 223`
-  have hE : φ e = 1 ∨ φ e = -1 := by rcases he with rfl | rfl <;> simp
+  have hE : φ e ^ 2 = 1 := by rcases he with rfl | rfl <;> simp
   have hsE : φ (s e) = φ e := by rcases he with rfl | rfl <;> simp
-  have hU1 : φ u = φ e * (r : ZMod 223) ^ m * φ (c u) := by
-    have h := congrArg φ hu
-    rw [map_mul, map_mul, map_pow, hφ] at h
-    exact h
-  have hU3 : φ (s u) = φ e * ((r : ZMod 223) ^ m) ^ 2 * φ (s (c u)) := by
-    have h := congrArg (fun z => φ (s z)) hu
-    simp only [map_mul, map_pow, hs, hφ, hsE] at h
-    rw [h]
+  have hu1 : φ u = φ e * φ ζ ^ m * φ (c u) := by simpa using congrArg φ hu
+  have hu2 : φ (s u) = φ e * (φ ζ ^ 2) ^ m * φ (s (c u)) := by
+    simpa [hs, hsE] using congrArg (fun z => φ (s z)) hu
+  have hP : φ (s (ev ζ al)) * φ (c (ev ζ al)) ^ 2 =
+      φ e * ((φ ζ ^ 2) ^ m * φ (s (c u)) * φ (c u) ^ 2) * (φ (s b) * φ (c b) ^ 2) ^ 37 := by
+    rw [hab]
+    simp only [map_mul, map_pow, hu2]
     ring
-  have hA : φ (s (ev ζ al)) * φ (c (ev ζ al)) ^ 2 =
-      (φ e * ((r : ZMod 223) ^ m) ^ 2 * φ (s (c u))) * φ (s b) ^ 37 *
-        (φ (c u) * φ (c b) ^ 37) ^ 2 := by
-    rw [← hU3]
-    conv_lhs => rw [hab]
-    simp only [map_mul, map_pow]
-  have hB : φ (s (c (ev ζ al))) * φ (ev ζ al) ^ 2 =
-      φ (s (c u)) * φ (s (c b)) ^ 37 *
-        (φ e * (r : ZMod 223) ^ m * φ (c u) * φ b ^ 37) ^ 2 := by
-    rw [← hU1]
-    conv_lhs => rw [hab]
-    simp only [map_mul, map_pow]
-  -- conclusion
-  obtain ⟨c1, c2, c3⟩ := cert4
-  rw [v3, v2] at hA
-  rw [v4, v1] at hB
-  subst hr
-  have hNA : ((NA : ℤ) : ZMod 223) =
-      ((evZ (2 ^ 2) al : ℤ) : ZMod 223) * ((evZ (2 ^ 36) al : ℤ) : ZMod 223) ^ 2 := by
-    rw [NA, Int.cast_mul, Int.cast_pow]
-  have hNB : ((NB : ℤ) : ZMod 223) =
-      ((evZ ((2 ^ 2) ^ 36) al : ℤ) : ZMod 223) * ((evZ 2 al : ℤ) : ZMod 223) ^ 2 := by
-    rw [NB, Int.cast_mul, Int.cast_pow]
-  have hA' := hNA.trans hA
-  have hB' := hNB.trans hB
-  have hA0 : ((NA : ℤ) : ZMod 223) ≠ 0 := by
-    rw [Ne, ZMod.intCast_zmod_eq_zero_iff_dvd]
-    exact fun h => c1 (Int.emod_eq_zero_of_dvd h)
-  have hB0 : ((NB : ℤ) : ZMod 223) ≠ 0 := by
-    rw [Ne, ZMod.intCast_zmod_eq_zero_iff_dvd]
-    exact fun h => c2 (Int.emod_eq_zero_of_dvd h)
-  have hfin := final_step _ _ _ _ _ _ _ _ _ _ hE hA' hB' hA0 hB0
-  apply c3
-  apply Int.emod_eq_zero_of_dvd
-  have h6 : (((NA ^ 6 - NB ^ 6 : ℤ)) : ZMod 223) = 0 := by
-    rw [Int.cast_sub, Int.cast_pow, Int.cast_pow, hfin, sub_self]
-  exact (ZMod.intCast_zmod_eq_zero_iff_dvd _ 223).mp h6
+  have hQ : φ (s (c (ev ζ al))) * φ (ev ζ al) ^ 2 =
+      φ e ^ 2 * ((φ ζ ^ 2) ^ m * φ (s (c u)) * φ (c u) ^ 2) * (φ (s (c b)) * φ b ^ 2) ^ 37 := by
+    rw [hab]
+    simp only [map_mul, map_pow, hu1]
+    ring
+  -- the four conjugates of `α` in `ZMod 223`, computed
+  simp only [map_ev, hs, hc, hφ, map_pow] at hP hQ
+  exact final_step _ _ _ _ _ _ hE hP hQ (by decide +kernel)
 
 end OMA.Irr37
 
-theorem OMA.solution : type_of% @RegularPrimes.not_isRegularPrime_37 := by
-  intro h
-  have inst : IsCyclotomicExtension {37} ℚ (CyclotomicField 37 ℚ) :=
-    CyclotomicField.instIsCyclotomicExtensionSingletonNatSetOfCharZero 37 ℚ
-  exact OMA.Irr37.main h
+theorem OMA.solution : type_of% @RegularPrimes.not_isRegularPrime_37 :=
+  @OMA.Irr37.main _ _ _ (CyclotomicField.instIsCyclotomicExtensionSingletonNatSetOfCharZero 37 ℚ) _
